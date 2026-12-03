@@ -13,7 +13,7 @@ const OrderDetails=lazy(()=>import('./Orders').then(module=>({default:module.Ord
 const Operations=lazy(()=>import('./Operations'))
 const pages=[
  ['Workspace','Overview','/',LayoutDashboard],['Workspace','Quick Add','/add',Plus],['Workspace','Daily Log','/log',ClipboardList],
- ['Management','Companies','/companies',Building2],['Management','Drivers','/drivers',Truck],
+ ['Management','Companies','/companies',Building2],['Management','Drivers','/drivers',Truck],['Management','Vehicles','/vehicles',Truck],
  ['Analytics','Reports','/reports',ChartNoAxesColumnIncreasing],['Analytics','Import Data','/import',CloudUpload],
  ['Administration','Admin panel','/admin',Settings],['Administration','Users','/users',Users],['Administration','Settings','/settings',Settings],['Administration','Audit Log','/audit',History],['Administration','Trash','/trash',Archive],['Administration','Backup','/backup',CloudUpload]
 ] as const

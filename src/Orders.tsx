@@ -2,8 +2,14 @@
 import {useEffect,useId,useRef,useState,type FormEvent,type ReactNode} from 'react'
 import {Link,useParams} from 'react-router-dom'
 import {ArrowLeft,Building2,CalendarDays,CheckCircle2,Clock3,Pencil,X} from 'lucide-react'
-import {dateLabel,deliveryStatus,num,type Delivery,type DeliveryStatus} from './domain'
+import {dateLabel,deliveryStatus,num,type Delivery,type DeliveryStatus,type Vehicle} from './domain'
 import type {Store} from './store'
+
+export function VehicleInput({vehicles,value,onChange}:{vehicles:Vehicle[];value:string;onChange:(value:string)=>void}){
+ const listId=useId()
+ return <><input list={listId} value={value} onChange={event=>onChange(event.target.value)}/>
+  <datalist id={listId}>{vehicles.filter(vehicle=>vehicle.active).map(vehicle=><option key={vehicle.id} value={vehicle.name}/>)}</datalist></>
+}
 
 export function OrderBadge({status}:{status:DeliveryStatus}){
  const delivered=status==='delivered'
@@ -92,7 +98,7 @@ function OrderContent({store,id,popup=false}:{store:Store;id?:string;popup?:bool
   <div className="page-head"><div>{!popup&&<h1>Order details</h1>}<p>{company?.name??'Company'} · {dateLabel(row.date)}</p></div><OrderBadge status={status}/></div>
   <section className="card section"><h2>Delivery</h2><Details values={[
    ['Water type',products.find(p=>p.id===row.product_id)?.name],
-   ['Quantity',num(row.liters)+' L'],['Delivery date',dateLabel(row.date)],['Entered by',row.entered_by_name??(row.pending?store.profile?.full_name:'Not recorded')],['Notes',row.notes]
+   ['Quantity',num(row.liters)+' L'],['Delivery date',dateLabel(row.date)],['Entered by',row.entered_by_name??(row.pending?store.profile?.full_name:'Not recorded')],['Last edited by',row.last_edited_by_name??undefined],['Last edited',row.last_edited_at?new Date(row.last_edited_at).toLocaleString('en-IN'):undefined],['Notes',row.notes]
   ]}/></section>
   <section className="card section"><h2>Company</h2><Details values={[
    ['Company name',company?.name],['Address',company?.address],['Location',[company?.city,company?.state].filter(Boolean).join(', ')],
@@ -144,7 +150,7 @@ function OrderAssignment({store,row}:{store:Store;row:Delivery}){
    <form className="form-grid" onSubmit={save}>
     <label>Quantity in liters<input type="number" inputMode="numeric" min="1" max="2147483647" step="1" required value={liters} onChange={event=>setLiters(event.target.value)}/></label>
     <label>Driver<select aria-label="Driver" value={driverId} onChange={event=>setDriverId(event.target.value)}><option value="">Unassigned</option>{drivers.map(driver=><option key={driver.id} value={driver.id}>{driver.name}</option>)}</select></label>
-    <label>Vehicle registration<input value={vehicle} onChange={event=>setVehicle(event.target.value)}/></label>
+    <label>Vehicle registration<VehicleInput vehicles={store.data.vehicles} value={vehicle} onChange={setVehicle}/></label>
     <div className="wrap"><button className="primary" disabled={saving}>{saving?'Saving…':'Save order details'}</button><button type="button" disabled={saving} onClick={()=>{setEditing(false);setFeedback('')}}>Cancel</button></div>
    </form>}
   {feedback&&<p role="status">{feedback}</p>}

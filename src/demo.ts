@@ -8,6 +8,7 @@ export function seed():Data {
  data.company_aliases=[{company_id:'company-0',alias:'APL'},{company_id:'company-3',alias:'KEMS Auto'}]
  data.products=['DM Water','Distilled Water','Industrial RO Water'].map((name,i)=>({id:'product-'+i,name,hsn:'2853',gst_rate:18,active:true}))
  data.drivers=Array.from({length:4},(_,i)=>({id:'driver-'+i,name:'Driver 0'+(i+1),phone:'',vehicle_number:'KA 05 AB '+(1234+i),active:true}))
+ data.vehicles=data.drivers.map((driver,i)=>({id:'vehicle-'+i,name:driver.vehicle_number,active:true}))
  data.business_settings=[{...defaultSettings,address:'Sample address, Bangalore, Karnataka',gstin:'DEMO-SELLER',tax_verified:false}]
  data.profiles=accounts
  data.company_product_rates=data.companies.flatMap((c,i)=>data.products.map((p,j)=>({company_id:c.id,product_id:p.id,rate_per_liter:cash((i===0?.60:c.default_rate_per_liter)+[0,.23,-.07][j]),effective_from:shift(today(),-120),active:true})))

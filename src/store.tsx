@@ -19,7 +19,7 @@ export function useStore(){
    const saved=localStorage.getItem(demoData)
    const next=saved?JSON.parse(saved) as Data:seed()
    if(!saved)localStorage.setItem(demoData,JSON.stringify(next))
-   update(next)
+   update({...blankData,...next})
    return
   }
   const list=await offline.queue.where('user').equals(profile.id).toArray()
@@ -30,7 +30,7 @@ export function useStore(){
    return
   }
   const next=await readData(profile.role==='owner')
-  await offline.cache.put({user:profile.id,master:{companies:next.companies.filter(c=>!c.deleted_at),products:next.products,drivers:next.drivers.filter(d=>!d.deleted_at),company_aliases:next.company_aliases,company_product_rates:next.company_product_rates}})
+  await offline.cache.put({user:profile.id,master:{companies:next.companies.filter(c=>!c.deleted_at),products:next.products,vehicles:next.vehicles,drivers:next.drivers.filter(d=>!d.deleted_at),company_aliases:next.company_aliases,company_product_rates:next.company_product_rates}})
   update(next)
  },[profile,update])
  const synchronize=useCallback(async()=>{
@@ -95,7 +95,7 @@ export function useStore(){
    mutate(copy=>{
     const existing=copy.deliveries.find(d=>d.id===payload.id||d.client_submission_id===payload.client_submission_id)
     if(existing?.invoice_id||existing?.deleted_at)throw Error('Delivery unavailable.')
-    const next={...payload,status:payload.status??existing?.status,id:existing?.id??crypto.randomUUID(),created_at:existing?.created_at??new Date().toISOString(),entered_by_name:existing?existing.entered_by_name:profile.full_name,amount:cash(payload.liters*payload.rate_per_liter),invoice_id:null}
+    const next={...payload,status:payload.status??existing?.status,id:existing?.id??crypto.randomUUID(),created_at:existing?.created_at??new Date().toISOString(),entered_by_name:existing?existing.entered_by_name:profile.full_name,last_edited_by_name:existing?profile.full_name:null,last_edited_at:existing?new Date().toISOString():null,amount:cash(payload.liters*payload.rate_per_liter),invoice_id:null}
     if(existing)Object.assign(existing,next)
     else copy.deliveries.unshift(next)
     copy.audit_log.unshift({id:crypto.randomUUID(),action:existing?'UPDATE':'INSERT',table_name:'deliveries',timestamp:new Date().toISOString(),old_value:null,new_value:next})
@@ -117,7 +117,10 @@ export function useStore(){
     const row=copy.deliveries.find(d=>d.id===id&&!d.deleted_at)
     if(!row)throw Error('Order unavailable.')
     const previous={...row}
+    if(row.status===status)return
     row.status=status
+    row.last_edited_by_name=profile?.full_name
+    row.last_edited_at=new Date().toISOString()
     copy.audit_log.unshift({id:crypto.randomUUID(),action:'UPDATE',table_name:'deliveries',timestamp:new Date().toISOString(),old_value:previous,new_value:{...row}})
    })
   }else{

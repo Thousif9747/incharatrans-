@@ -7,6 +7,7 @@ import {api,isDemo,rpc} from './backend'
 import {demoAllocate,demoPayment,makeInvoice} from './demo'
 import {cash,dateLabel,getRate,invoiceMath,money,num,shift,states,sum,today,type Company,type Data,type DeliveryInput,type Driver,type Invoice} from './domain'
 import {pdf,spreadsheet} from './exports'
+import {VehicleInput} from './Orders'
 import type {Store} from './store'
 const emptyCompany:Omit<Company,'id'>={name:'',short_name:'',state:states[0],city:'',address:'',gstin:'',phone:'',email:'',default_rate_per_liter:0,payment_terms_days:30,active:true}
 const emptyDriver:Omit<Driver,'id'>={name:'',phone:'',vehicle_number:'',active:true}
@@ -20,7 +21,7 @@ function useActions(store:Store){
   if(isDemo)store.mutate(fn)
   else{await rpc(method,args);await store.refresh()}
  }
- async function saveRow(table:'companies'|'drivers'|'business_settings'|'products'|'company_aliases'|'company_product_rates'|'company_addresses',values:Record<string,unknown>,id?:string){
+ async function saveRow(table:'companies'|'drivers'|'vehicles'|'business_settings'|'products'|'company_aliases'|'company_product_rates'|'company_addresses',values:Record<string,unknown>,id?:string){
   if(isDemo){
    store.mutate(d=>{const rows=d[table] as unknown as Record<string,unknown>[]
     if(table==='business_settings')Object.assign(rows[0],values)
@@ -43,7 +44,7 @@ function Directory({store,drivers}:{store:Store;drivers:boolean}){
  const rows=(drivers?d.drivers:d.companies).filter(r=>!r.deleted_at&&JSON.stringify(r).toLowerCase().includes(search.toLowerCase()))
  const company=d.companies.find(c=>c.id===selected),driver=d.drivers.find(r=>r.id===selected)
  const scope=d.deliveries.filter(r=>!r.deleted_at&&(drivers?r.driver_id:r.company_id)===selected)
- const fields=drivers?[['name','Driver name'],['vehicle_number','Vehicle registration'],['phone','Phone']]:[['name','Company name'],['short_name','Short name'],['city','City'],['address','Address'],['gstin','GSTIN'],['phone','Phone'],['email','Email'],['default_rate_per_liter','Default rate (₹)'],['payment_terms_days','Payment terms (days)']]
+ const fields=drivers?[['name','Driver name'],['phone','Phone']]:[['name','Company name'],['short_name','Short name'],['city','City'],['address','Address'],['gstin','GSTIN'],['phone','Phone'],['email','Email'],['default_rate_per_liter','Default rate (₹)'],['payment_terms_days','Payment terms (days)']]
  const table=drivers?'drivers':'companies'
  async function save(event:FormEvent){
   event.preventDefault()
@@ -51,14 +52,52 @@ function Directory({store,drivers}:{store:Store;drivers:boolean}){
   const {id,deleted_at,...values}=editor
   if(await actions.run(()=>actions.saveRow(table,values,typeof id==='string'?id:undefined),'Record saved.'))setEditor(null)
  }
- return <><Head title={drivers?'Drivers':'Companies'} subtitle={drivers?'Manage your delivery team and vehicles.':'Manage customer profiles, rates and delivery locations.'}>{owner&&<button className="primary" onClick={()=>setEditor(drivers?{...emptyDriver}:{...emptyCompany})}><Plus size={18}/>Add {drivers?'driver':'company'}</button>}</Head>
+ return <><Head title={drivers?'Drivers':'Companies'} subtitle={drivers?'Manage your delivery team.':'Manage customer profiles, rates and delivery locations.'}>{owner&&<button className="primary" onClick={()=>setEditor(drivers?{...emptyDriver}:{...emptyCompany})}><Plus size={18}/>Add {drivers?'driver':'company'}</button>}</Head>
  <div className="search-box"><Search size={18}/><input aria-label={drivers?'Search drivers':'Search companies'} placeholder={drivers?'Search drivers…':'Search companies…'} value={search} onChange={e=>setSearch(e.target.value)}/></div>
  {editor&&<form className="card form-stack section" onSubmit={save}><h2>{editor.id?'Edit record':'New record'}</h2><div className="form-grid">{fields.map(([key,label])=><label key={key}>{label}<input required={key==='name'} type={typeof editor[key]==='number'?'number':key==='email'?'email':'text'} min="0" step={key==='payment_terms_days'?'1':'.0001'} value={String(editor[key]??'')} onChange={e=>setEditor({...editor,[key]:typeof editor[key]==='number'?Number(e.target.value):e.target.value})}/></label>)}
  {!drivers&&<label>State<select value={String(editor.state)} onChange={e=>setEditor({...editor,state:e.target.value})}>{states.map(s=><option key={s}>{s}</option>)}</select></label>}
  <label className="inline"><input type="checkbox" checked={Boolean(editor.active)} onChange={e=>setEditor({...editor,active:e.target.checked})}/>Active</label></div><div className="wrap"><button className="primary">Save</button><button type="button" onClick={()=>setEditor(null)}>Cancel</button></div></form>}
- {selected&&<section className="card section"><div className="between"><h2>{company?.name??driver?.name}</h2><button onClick={()=>setSelected('')}>Close</button></div><p>{company?.address??driver?.vehicle_number} {company?.city}</p><p>{scope.length} deliveries · {num(sum(scope,r=>r.liters))} L</p>{company&&<><p>GSTIN {company.gstin||'Unavailable'} · Default rate {money(company.default_rate_per_liter)}/L</p><p>Aliases {d.company_aliases.filter(a=>a.company_id===company.id).map(a=>a.alias).join(', ')||'None'}</p>{d.company_product_rates.filter(r=>r.company_id===company.id).map(r=><p key={r.product_id+r.effective_from}>{d.products.find(p=>p.id===r.product_id)?.name} · {money(r.rate_per_liter)}/L · From {dateLabel(r.effective_from)}</p>)}{owner&&<CompanyExtras store={store} company={company}/>}</>}
+ {selected&&<section className="card section"><div className="between"><h2>{company?.name??driver?.name}</h2><button onClick={()=>setSelected('')}>Close</button></div><p>{company?.address??driver?.phone} {company?.city}</p><p>{scope.length} deliveries · {num(sum(scope,r=>r.liters))} L</p>{company&&<><p>GSTIN {company.gstin||'Unavailable'} · Default rate {money(company.default_rate_per_liter)}/L</p><p>Aliases {d.company_aliases.filter(a=>a.company_id===company.id).map(a=>a.alias).join(', ')||'None'}</p>{d.company_product_rates.filter(r=>r.company_id===company.id).map(r=><p key={r.product_id+r.effective_from}>{d.products.find(p=>p.id===r.product_id)?.name} · {money(r.rate_per_liter)}/L · From {dateLabel(r.effective_from)}</p>)}{owner&&<CompanyExtras store={store} company={company}/>}</>}
  <h3>Recent deliveries</h3>{scope.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5).map(r=><p key={r.id}>{dateLabel(r.date)} · {companyName(d,r.company_id)} · {num(r.liters)} L</p>)}</section>}
- <div className="records">{rows.map(row=><article className="card record" key={row.id}><span className="tile blue">{drivers?<Truck size={20}/>:<Building2 size={20}/>}</span><div><button className="link name-link" onClick={()=>setSelected(row.id)}>{row.name}</button><small>{'state'in row?row.city+', '+row.state:row.vehicle_number}</small></div><span className={'badge '+(row.active?'teal':'amber')}>{row.active?'Active':'Inactive'}</span>{owner&&<><button onClick={()=>setEditor({...row})}>Edit</button><details className="row-menu"><summary aria-label="More actions">⋮</summary><button onClick={()=>{if(confirm('Move this record to Trash?'))void actions.run(()=>actions.saveRow(table,{active:false,deleted_at:new Date().toISOString()},row.id),'Moved to Trash.')}}>Move to Trash</button></details></>}</article>)}</div>{!rows.length&&<Empty>No matching {table}.</Empty>}</>
+ <div className="records">{rows.map(row=><article className="card record" key={row.id}><span className="tile blue">{drivers?<Truck size={20}/>:<Building2 size={20}/>}</span><div><button className="link name-link" onClick={()=>setSelected(row.id)}>{row.name}</button><small>{'state'in row?row.city+', '+row.state:row.phone}</small></div><span className={'badge '+(row.active?'teal':'amber')}>{row.active?'Active':'Inactive'}</span>{owner&&<><button onClick={()=>setEditor({...row})}>Edit</button><details className="row-menu"><summary aria-label="More actions">⋮</summary><button onClick={()=>{if(confirm('Move this record to Trash?'))void actions.run(()=>actions.saveRow(table,{active:false,deleted_at:new Date().toISOString()},row.id),'Moved to Trash.')}}>Move to Trash</button></details></>}</article>)}</div>{!rows.length&&<Empty>No matching {table}.</Empty>}</>
+}
+function Vehicles({store}:{store:Store}){
+ const [editor,setEditor]=useState<{id?:string;name:string;active:boolean}|null>(null)
+ const [saving,setSaving]=useState(false)
+ const owner=store.profile?.role==='owner',actions=useActions(store)
+ const rows=store.data.vehicles
+ async function save(event:FormEvent){
+  event.preventDefault()
+  if(!editor||saving)return
+  const name=editor.name.trim().toUpperCase()
+  if(!name){store.setNotice('Enter a vehicle registration.');return}
+  if(rows.some(row=>row.id!==editor.id&&row.name.trim().toUpperCase()===name)){
+   store.setNotice('This vehicle registration already exists.');return
+  }
+  setSaving(true)
+  const saved=await actions.run(()=>actions.saveRow('vehicles',{name,active:editor.active},editor.id),'Vehicle saved.')
+  setSaving(false)
+  if(saved)setEditor(null)
+ }
+ return <>
+  <Head title="Vehicles" subtitle="Manage the vehicle registrations available for deliveries.">
+   {owner&&<button className="primary" onClick={()=>setEditor({name:'',active:true})}><Plus size={18}/>Add vehicle</button>}
+  </Head>
+  {editor&&<form className="card form-stack section" onSubmit={save}>
+   <h2>{editor.id?'Edit vehicle':'New vehicle'}</h2>
+   <label>Vehicle registration<input required maxLength={80} value={editor.name} onChange={event=>setEditor({...editor,name:event.target.value})}/></label>
+   <label className="inline"><input type="checkbox" checked={editor.active} onChange={event=>setEditor({...editor,active:event.target.checked})}/>Active</label>
+   <div className="wrap"><button className="primary" disabled={saving}>Save vehicle</button><button type="button" disabled={saving} onClick={()=>setEditor(null)}>Cancel</button></div>
+  </form>}
+  <div className="records">{rows.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(row=>
+   <article className="card record" key={row.id}>
+    <span className="tile blue"><Truck size={20}/></span><strong>{row.name}</strong>
+    <span className={'badge '+(row.active?'teal':'amber')}>{row.active?'Active':'Inactive'}</span>
+    {owner&&<button type="button" onClick={()=>setEditor(row)}>Edit</button>}
+   </article>
+  )}</div>
+  {!rows.length&&<Empty>No vehicles have been added.</Empty>}
+ </>
 }
 function CompanyExtras({store,company}:{store:Store;company:Company}){
  const [kind,setKind]=useState('alias'),[text,setText]=useState(''),[product,setProduct]=useState(''),[amount,setAmount]=useState(''),[date,setDate]=useState(today)
@@ -171,7 +210,7 @@ function ImportData({store}:{store:Store}){
   if(!confirm('Reverse this batch and move its deliveries to Trash?'))return
   await run(()=>change(copy=>{if(copy.deliveries.some(r=>r.import_batch_id===id&&r.invoice_id))throw Error('Batch contains billed deliveries.');const at=new Date().toISOString();copy.import_batches.find(b=>b.id===id)!.reversed_at=at;copy.deliveries.filter(r=>r.import_batch_id===id&&!r.deleted_at).forEach(r=>{r.deleted_at=at})},'reverse_import',{batch:id}),'Batch reversed.')
  }
- return <><Head title="Import Data" subtitle="Review Excel, CSV or WhatsApp delivery records before saving."/><form className="card form-stack" onSubmit={confirmImport}><div className="form-grid"><label>Delivery date fallback<input type="date" required value={date} onChange={e=>setDate(e.target.value)}/></label><label>Product<select required value={product} onChange={e=>setProduct(e.target.value)}><option value="">Choose product</option>{d.products.filter(p=>p.active).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label><label>Driver (optional)<select value={driver} onChange={e=>setDriver(e.target.value)}><option value="">Choose driver</option>{d.drivers.filter(r=>r.active&&!r.deleted_at).map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label><label>Vehicle registration (optional)<input value={vehicle} onChange={e=>setVehicle(e.target.value)}/></label></div><label>Upload CSV, Excel or WhatsApp text<input type="file" accept=".csv,.xlsx,.txt" onChange={e=>{const f=e.target.files?.[0];if(f)void run(()=>load(f))}}/></label><label>Paste WhatsApp messages<textarea placeholder="APL 7500" value={text} onChange={e=>setText(e.target.value)}/></label><div className="wrap"><button type="button" onClick={()=>{setSource('WhatsApp');setFile('');setEntries(parse(text))}}>Review pasted records</button><button type="button" onClick={()=>void run(()=>spreadsheet('delivery-import-template',{Deliveries:[{Date:today(),Company:'APL',Liters:7500}]}))}>Download template</button></div>
+ return <><Head title="Import Data" subtitle="Review Excel, CSV or WhatsApp delivery records before saving."/><form className="card form-stack" onSubmit={confirmImport}><div className="form-grid"><label>Delivery date fallback<input type="date" required value={date} onChange={e=>setDate(e.target.value)}/></label><label>Product<select required value={product} onChange={e=>setProduct(e.target.value)}><option value="">Choose product</option>{d.products.filter(p=>p.active).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label><label>Driver (optional)<select value={driver} onChange={e=>setDriver(e.target.value)}><option value="">Choose driver</option>{d.drivers.filter(r=>r.active&&!r.deleted_at).map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label><label>Vehicle registration (optional)<VehicleInput vehicles={d.vehicles} value={vehicle} onChange={setVehicle}/></label></div><label>Upload CSV, Excel or WhatsApp text<input type="file" accept=".csv,.xlsx,.txt" onChange={e=>{const f=e.target.files?.[0];if(f)void run(()=>load(f))}}/></label><label>Paste WhatsApp messages<textarea placeholder="APL 7500" value={text} onChange={e=>setText(e.target.value)}/></label><div className="wrap"><button type="button" onClick={()=>{setSource('WhatsApp');setFile('');setEntries(parse(text))}}>Review pasted records</button><button type="button" onClick={()=>void run(()=>spreadsheet('delivery-import-template',{Deliveries:[{Date:today(),Company:'APL',Liters:7500}]}))}>Download template</button></div>
  {entries.length>0&&<><h2>Review {entries.length} entries</h2>{entries.map((r,i)=><div className="import-row" key={i}><div><b>{r.label||'Missing company'}</b><small>{dateLabel(r.date)} · {num(r.liters||0)} L · {duplicate(r)?'Already recorded':r.reason}</small></div><select aria-label={'Company for row '+(i+1)} value={r.company} onChange={e=>setEntries(entries.map((row,j)=>j===i?{...row,company:e.target.value,reason:e.target.value?'Manually selected':row.reason}:row))}><option value="">Skip this row</option>{companies.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></div>)}<button className="primary" disabled={!accepted.length||busy}>Confirm import</button></>}</form><h2 className="section-title">Import history</h2>{d.import_batches.map(b=><article className="card record" key={b.id}><span className="tile blue"><FileSpreadsheet size={19}/></span><div><b>{b.file_name}</b><small>{b.source_type} · {b.imported_rows} imported · {b.rejected_rows} rejected</small></div>{b.reversed_at?<span className="badge amber">Reversed</span>:store.profile?.role==='owner'&&<button onClick={()=>void reverse(b.id)}>Reverse</button>}</article>)}{!d.import_batches.length&&<Empty>No previous imports.</Empty>}</>
 }
 
@@ -200,7 +239,8 @@ function Admin({store,page,title}:{store:Store;page:string;title:string}){
 function AdminPanel(){
  const links=[
   {title:'Companies',description:'Add or update customers and delivery locations.',to:'/companies',icon:Building2},
-  {title:'Drivers',description:'Manage drivers and vehicle registrations.',to:'/drivers',icon:Truck},
+  {title:'Drivers',description:'Manage your delivery team.',to:'/drivers',icon:Truck},
+  {title:'Vehicles',description:'Add or update vehicle registrations.',to:'/vehicles',icon:Truck},
   {title:'Staff accounts',description:'Manage who can access the workspace.',to:'/users',icon:Users},
  ]
  return <><Head title="Admin panel" subtitle="Manage your AquaTrack workspace."/><div className="form-grid">{links.map(link=><Link className="card admin-link" to={link.to} key={link.to}><span className="tile blue"><link.icon size={20} aria-hidden="true"/></span><div><h2>{link.title}</h2><p>{link.description}</p></div></Link>)}</div>{isDemo&&<p className="muted section">Demo changes are stored in this browser.</p>}</>
@@ -208,6 +248,7 @@ function AdminPanel(){
 
 export default function Operations({store,page,title}:{store:Store;page:string;title:string}){
  if(page==='admin')return store.profile?.role==='owner'?<AdminPanel/>:null
+ if(page==='vehicles')return <Vehicles store={store}/>
  if(page==='companies'||page==='drivers')return <Directory store={store} drivers={page==='drivers'}/>
  if(page==='invoices')return <Invoices store={store}/>
  if(page==='payments')return <Payments store={store}/>

@@ -60,6 +60,14 @@ it('enforces authentication, staff privileges and private invoice storage',async
  await db.exec('reset role')
  await db.query('update profiles set active=true where id=$1',[staff])
 })
+it('allows owners to manage vehicles and staff to read them',async()=>{
+ await identity('authenticated',owner)
+ await db.query("insert into vehicles(name) values ('KA 05 AB 1234')")
+ await expect(db.query("insert into vehicles(name) values ('ka 05 ab 1234')")).rejects.toThrow(/unique/)
+ await identity('authenticated',staff)
+ expect((await db.query('select name from vehicles')).rows).toEqual([{name:'KA 05 AB 1234'}])
+ await expect(db.query("insert into vehicles(name) values ('KA 05 AB 5678')")).rejects.toThrow(/row-level security/)
+})
 it('deduplicates queued deliveries, locks invoiced rows and settles balances transactionally',async()=>{
  await identity('authenticated',staff)
  const id=await delivery()
@@ -68,11 +76,13 @@ it('deduplicates queued deliveries, locks invoiced rows and settles balances tra
  await identity('authenticated',owner)
  await db.query('select public.save_delivery($1::jsonb)',[JSON.stringify(fields)])
  expect((await db.query('select driver_id,vehicle_number,entered_by_name from deliveries where id=$1',[id])).rows).toEqual([{driver_id:driver,vehicle_number:'',entered_by_name:'Staff'}])
+ expect((await db.query('select last_edited_by_name from deliveries where id=$1',[id])).rows).toEqual([{last_edited_by_name:'Owner'}])
  await identity('authenticated',staff)
  expect(await delivery()).toBe(id)
  expect((await db.query('select status from deliveries where id=$1',[id])).rows[0]).toEqual({status:'pending'})
  await expect(db.query("select public.set_delivery_status($1,'unknown')",[id])).rejects.toThrow(/Invalid delivery status/)
  await db.query("select public.set_delivery_status($1,'delivered')",[id])
+ expect((await db.query('select entered_by_name,last_edited_by_name from deliveries where id=$1',[id])).rows).toEqual([{entered_by_name:'Staff',last_edited_by_name:'Staff'}])
  expect((await db.query('select status from deliveries where id=$1',[id])).rows[0]).toEqual({status:'delivered'})
  const {rows}=await db.query<{id:string}>("select public.issue_invoice($1,array[$2::uuid],'2026-04-01') id",[customer,id])
  const invoice=rows[0].id

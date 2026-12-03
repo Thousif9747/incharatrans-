@@ -8,10 +8,11 @@ types.setTypeParser(1700,Number)
 const {hashPassword,verifyPassword}=require('./password.cjs')
 const pool=new Pool({connectionString:process.env.DATABASE_URL,max:6})
 const origins=new Set((process.env.APP_ORIGIN??'').split(',').map(value=>value.trim()).filter(Boolean))
-const tables=new Set('companies products drivers deliveries invoices invoice_items payments company_aliases company_product_rates business_settings import_batches profiles audit_log notifications payment_allocations company_addresses'.split(' '))
+const tables=new Set('companies products drivers vehicles deliveries invoices invoice_items payments company_aliases company_product_rates business_settings import_batches profiles audit_log notifications payment_allocations company_addresses'.split(' '))
 const writable={
  companies:'name short_name city state address gstin phone email contact_person default_rate_per_liter payment_terms_days active deleted_at',
  drivers:'name phone vehicle_number active deleted_at',
+ vehicles:'name active',
  products:'name hsn gst_rate active',
  business_settings:'legal_name gstin address invoice_prefix state tax_verified',
  company_aliases:'company_id alias',
