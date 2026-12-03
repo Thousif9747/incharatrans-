@@ -1,0 +1,45 @@
+
+const assert=require('node:assert/strict')
+const {randomBytes,randomUUID}=require('node:crypto')
+const {Pool}=require('pg')
+const {hashPassword}=require('./password.cjs')
+const base='http://127.0.0.1:'+process.env.PORT
+const db=new Pool()
+async function request(path,body,token,expected=200){
+ const headers=new Headers()
+ if(token)headers.set('Authorization','Bearer '+token)
+ if(body)headers.set('Content-Type','application/json')
+ const response=await fetch(base+path,{method:body?'POST':'GET',headers,body:body?JSON.stringify(body):undefined})
+ const data=await response.json()
+ assert.equal(response.status,expected,path+' '+JSON.stringify(data))
+ return data
+}
+async function main(){
+ assert.match(process.env.PGDATABASE??'',/^aquatrack_smoke_[0-9]+$/)
+ const id=randomUUID(),owner='temporary-owner',staff='temporary-staff',password=randomBytes(24).toString('base64url')
+ await db.query('insert into auth.users(id,username,password_hash) values($1,$2,$3)',[id,owner,await hashPassword(password)])
+ await db.query("insert into profiles(id,email,username,full_name,role) values($1,'',$2,'Temporary owner','owner')",[id,owner])
+ await request('/data/companies',undefined,undefined,401)
+ const {token}=await request('/login',{username:owner,password})
+ await request('/users',{action:'create',name:'Temporary staff',username:staff,password},token)
+ const {id:company}=await request('/data/companies',{values:{name:'Temporary customer',state:'Karnataka'}},token)
+ const {id:driver}=await request('/data/drivers',{values:{name:'Temporary driver',vehicle_number:'KA TEST'}},token)
+ const {token:staffToken}=await request('/login',{username:staff,password})
+ const companies=await request('/data/companies',undefined,staffToken)
+ assert(companies.find(row=>row.id===company))
+ await request('/data/companies',{values:{name:'Blocked',state:'Karnataka'}},staffToken,403)
+ const [product]=await request('/data/products',undefined,staffToken)
+ const payload={date:'2026-11-30',company_id:company,product_id:product.id,driver_id:null,vehicle_number:'',liters:1000,rate_per_liter:0,client_submission_id:randomUUID()}
+ const delivery=await request('/rpc/save_delivery',{payload},staffToken)
+ await request('/rpc/save_delivery',{payload:{...payload,id:delivery,driver_id:driver,vehicle_number:'KA TEST',liters:1200}},staffToken)
+ await request('/rpc/set_delivery_status',{delivery,next_status:'delivered'},staffToken)
+ const [saved]=await request('/data/deliveries',undefined,token)
+ assert.equal(saved.id,delivery)
+ assert.equal(saved.date,payload.date)
+ assert.equal(saved.liters,1200)
+ assert.equal(saved.status,'delivered')
+ await request('/logout',{},staffToken)
+ await request('/profile',undefined,staffToken,401)
+ console.log('Passed: owner and staff login, shared directory and delivery, write permissions, assignment, status and logout.')
+}
+main().catch(error=>{console.error(error);process.exitCode=1}).finally(()=>db.end())
