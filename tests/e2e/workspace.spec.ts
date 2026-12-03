@@ -32,7 +32,7 @@ test('staff records a pending order, views details and edits its status and quan
  await popup.getByRole('button',{name:'Edit liters, driver & vehicle'}).click()
  await popup.getByLabel('Driver',{exact:true}).selectOption({label:'Driver 01'})
  await expect(popup.getByLabel('Vehicle registration')).toHaveValue('')
- await popup.getByLabel('Saved vehicles',{exact:true}).selectOption('KA 05 AB 1234')
+ await popup.getByRole('combobox',{name:'Saved vehicles',exact:true}).selectOption('KA 05 AB 1234',{timeout:10000})
  await expect(popup.getByLabel('Vehicle registration')).toHaveValue('KA 05 AB 1234')
  await popup.getByLabel('Vehicle registration').fill('KA 05 AB 9999')
  await popup.getByLabel('Quantity in liters').fill('7655')
