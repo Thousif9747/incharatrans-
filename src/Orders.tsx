@@ -5,10 +5,16 @@ import {ArrowLeft,Building2,CalendarDays,CheckCircle2,Clock3,Pencil,X} from 'luc
 import {dateLabel,deliveryStatus,num,type Delivery,type DeliveryStatus,type Vehicle} from './domain'
 import type {Store} from './store'
 
-export function VehicleInput({vehicles,value,onChange}:{vehicles:Vehicle[];value:string;onChange:(value:string)=>void}){
- const listId=useId()
- return <><input list={listId} value={value} onChange={event=>onChange(event.target.value)}/>
-  <datalist id={listId}>{vehicles.filter(vehicle=>vehicle.active).map(vehicle=><option key={vehicle.id} value={vehicle.name}/>)}</datalist></>
+export function VehicleInput({vehicles,value,onChange,label='Vehicle registration (optional)'}:{vehicles:Vehicle[];value:string;onChange:(value:string)=>void;label?:string}){
+ const active=vehicles.filter(vehicle=>vehicle.active).sort((a,b)=>a.name.localeCompare(b.name))
+ const selected=active.some(vehicle=>vehicle.name===value)?value:''
+ return <div className="form-stack">
+  {active.length>0&&<label>Saved vehicles<select value={selected} onChange={event=>onChange(event.target.value)}>
+   <option value="">Choose a saved vehicle</option>
+   {active.map(vehicle=><option key={vehicle.id} value={vehicle.name}>{vehicle.name}</option>)}
+  </select></label>}
+  <label>{label}<input value={value} onChange={event=>onChange(event.target.value)}/></label>
+ </div>
 }
 
 export function OrderBadge({status}:{status:DeliveryStatus}){
@@ -20,7 +26,7 @@ export function OrderBadge({status}:{status:DeliveryStatus}){
 export function visibleOrders(store:Store):Delivery[]{
  const saved=store.data.deliveries.filter(row=>!row.deleted_at)
  const queued=store.queued.filter(row=>!saved.some(order=>order.client_submission_id===row.client_submission_id))
- return [...saved,...queued.map(row=>({...row,id:row.client_submission_id,amount:row.liters*row.rate_per_liter,invoice_id:null,pending:true}))]
+ return [...saved,...queued.map(row=>({...row,id:row.client_submission_id,amount:row.liters*row.rate_per_liter,invoice_id:null,pending:true,entered_by_name:store.profile?.full_name}))]
 }
 
 
@@ -32,7 +38,7 @@ export function RecentOrders({store}:{store:Store}){
  return <section className="recent"><div className="between"><h2>Recent Orders</h2><Link to="/log?view=calendar"><CalendarDays size={16} aria-hidden="true"/> Calendar</Link></div>
   <div className="order-list">{rows.map(row=><button type="button" className="card order-link" key={row.id} aria-haspopup="dialog" onClick={()=>setActiveOrder(row.id)}>
    <span className="tile blue"><Building2 size={18} aria-hidden="true"/></span>
-   <div className="order-name"><b>{companies.find(c=>c.id===row.company_id)?.name??'Company'}</b><small>{products.find(p=>p.id===row.product_id)?.name??'Water'} · {dateLabel(row.date)}</small></div>
+   <div className="order-name"><b>{companies.find(c=>c.id===row.company_id)?.name??'Company'}</b><small>{products.find(p=>p.id===row.product_id)?.name??'Water'} · {dateLabel(row.date)}</small><small>Vehicle {row.vehicle_number||'unassigned'}</small><small>Entered by {row.entered_by_name||'Not recorded'}</small></div>
    <div className="order-tail"><strong>{num(row.liters)} L</strong><OrderBadge status={deliveryStatus(row)}/></div>
   </button>)}</div>{!rows.length&&<p className="card empty">No orders recorded yet.</p>}
   {activeOrder&&<OrderDialog store={store} id={activeOrder} onClose={()=>setActiveOrder(null)}/>}
@@ -50,7 +56,7 @@ export function TodayOrdersDialog({store,title,rows,onClose}:{store:Store;title:
   {id?<><button className="link" onClick={()=>setId(undefined)}><ArrowLeft size={16}/>Back to {title.toLowerCase()}</button><OrderContent key={id} store={store} id={id} popup/></>:
    rows.length?<div className="order-list">{rows.map(row=><button type="button" className="card order-link" key={row.id} onClick={()=>setId(row.id)}>
     <span className="tile blue"><Building2 size={18} aria-hidden="true"/></span>
-    <div className="order-name"><b>{companies.find(company=>company.id===row.company_id)?.name??'Company'}</b><small>{products.find(product=>product.id===row.product_id)?.name??'Water'}</small><small>{drivers.find(driver=>driver.id===row.driver_id)?.name??'Driver unassigned'} · {row.vehicle_number||'Vehicle unassigned'}</small></div>
+    <div className="order-name"><b>{companies.find(company=>company.id===row.company_id)?.name??'Company'}</b><small>{products.find(product=>product.id===row.product_id)?.name??'Water'}</small><small>{drivers.find(driver=>driver.id===row.driver_id)?.name??'Driver unassigned'} · {row.vehicle_number||'Vehicle unassigned'}</small><small>Entered by {row.entered_by_name||'Not recorded'}</small></div>
     <div className="order-tail"><strong>{num(row.liters)} L</strong><OrderBadge status={deliveryStatus(row)}/></div>
    </button>)}</div>:<p className="card empty section">No {title.toLowerCase()}.</p>}
  </OrderSheet>
@@ -150,7 +156,7 @@ function OrderAssignment({store,row}:{store:Store;row:Delivery}){
    <form className="form-grid" onSubmit={save}>
     <label>Quantity in liters<input type="number" inputMode="numeric" min="1" max="2147483647" step="1" required value={liters} onChange={event=>setLiters(event.target.value)}/></label>
     <label>Driver<select aria-label="Driver" value={driverId} onChange={event=>setDriverId(event.target.value)}><option value="">Unassigned</option>{drivers.map(driver=><option key={driver.id} value={driver.id}>{driver.name}</option>)}</select></label>
-    <label>Vehicle registration<VehicleInput vehicles={store.data.vehicles} value={vehicle} onChange={setVehicle}/></label>
+    <VehicleInput label="Vehicle registration" vehicles={store.data.vehicles} value={vehicle} onChange={setVehicle}/>
     <div className="wrap"><button className="primary" disabled={saving}>{saving?'Saving…':'Save order details'}</button><button type="button" disabled={saving} onClick={()=>{setEditing(false);setFeedback('')}}>Cancel</button></div>
    </form>}
   {feedback&&<p role="status">{feedback}</p>}

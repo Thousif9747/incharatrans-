@@ -22,7 +22,7 @@ export function seed():Data {
    const liters=offset===0?[7500,12500,2000,10000,5000,12000,7500][index]:[5000,7500,10000,12500,15000,2000,7500][(offset*3+index*2)%7]
    const rate=data.company_product_rates.find(r=>r.company_id===company.id&&r.product_id===product.id)!.rate_per_liter
    const id='delivery-'+offset+'-'+index
-   data.deliveries.push({id,client_submission_id:id,date,company_id:company.id,product_id:product.id,driver_id:driver.id,vehicle_number:driver.vehicle_number,liters,rate_per_liter:rate,amount:cash(liters*rate),notes:'',invoice_id:null})
+   data.deliveries.push({id,client_submission_id:id,date,company_id:company.id,product_id:product.id,driver_id:driver.id,vehicle_number:driver.vehicle_number,entered_by_name:accounts[index%accounts.length].full_name,liters,rate_per_liter:rate,amount:cash(liters*rate),notes:'',invoice_id:null})
   }
  }
  for(let i=0;i<12;i++){

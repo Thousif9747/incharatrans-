@@ -2,6 +2,7 @@
 import {expect,test} from '@playwright/test'
 test.beforeEach(async({page})=>{await page.route('https://fonts.googleapis.com/**',route=>route.abort());await page.route('https://fonts.gstatic.com/**',route=>route.abort())})
 test('staff records a pending order, views details and edits its status and quantity',async({page})=>{
+ await page.setViewportSize({width:390,height:844})
  await page.goto('/')
  await page.getByRole('button',{name:'Staff 1',exact:true}).click()
  await page.getByRole('button',{name:'Sign in',exact:true}).click()
@@ -20,6 +21,7 @@ test('staff records a pending order, views details and edits its status and quan
  await expect(page.getByRole('heading',{name:'Recent Orders'})).toBeVisible()
  await expect(page.locator('.kpi').filter({hasText:'Delivered today'})).toContainText('7')
  const pendingOrder=page.getByRole('button',{name:/APL Apollo.*7,654 L.*Pending/})
+ await expect(pendingOrder).toContainText('Entered by Staff Admin 1')
  await pendingOrder.click()
  const popup=page.getByRole('dialog',{name:'Order details'})
  await expect(popup).toBeVisible()
@@ -30,6 +32,8 @@ test('staff records a pending order, views details and edits its status and quan
  await popup.getByRole('button',{name:'Edit liters, driver & vehicle'}).click()
  await popup.getByLabel('Driver',{exact:true}).selectOption({label:'Driver 01'})
  await expect(popup.getByLabel('Vehicle registration')).toHaveValue('')
+ await popup.getByLabel('Saved vehicles',{exact:true}).selectOption('KA 05 AB 1234')
+ await expect(popup.getByLabel('Vehicle registration')).toHaveValue('KA 05 AB 1234')
  await popup.getByLabel('Vehicle registration').fill('KA 05 AB 9999')
  await popup.getByLabel('Quantity in liters').fill('7655')
  await popup.getByRole('button',{name:'Save order details'}).click()
@@ -41,6 +45,7 @@ test('staff records a pending order, views details and edits its status and quan
  await expect(popup.getByText('Order status updated.',{exact:true})).toBeVisible()
  await page.keyboard.press('Escape')
  await expect(popup).toBeHidden()
+ await expect(page.getByRole('button',{name:/APL Apollo.*7,655 L.*Delivered/})).toContainText('Vehicle KA 05 AB 9999')
  await expect(page.getByRole('button',{name:/APL Apollo.*7,655 L.*Delivered/})).toBeFocused()
  await page.reload()
  await page.getByRole('button',{name:/APL Apollo.*7,655 L.*Delivered/}).click()

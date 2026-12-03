@@ -39,7 +39,7 @@ export function DeliveryForm({store}:{store:Store}){
   <label><span><ClipboardCheck size={17}/> Quantity in liters</span><div className="unit"><input type="number" inputMode="numeric" min="1" step="1" placeholder="0" required value={quantity} onChange={e=>setQuantity(e.target.value)}/><b>L</b></div></label>
   <div className="presets">{presets.map(n=><button type="button" key={n} className={Number(quantity)===n?'selected':''} onClick={()=>setQuantity(String(n))}>{num(n)}</button>)}</div>
    <label>Driver (optional)<select aria-label="Driver" value={driverId} onChange={e=>setDriverId(e.target.value)}><option value="">Choose driver</option>{d.drivers.filter(driver=>(driver.active&&!driver.deleted_at)||driver.id===existing?.driver_id).map(driver=><option key={driver.id} value={driver.id}>{driver.name}</option>)}</select></label>
-  <label>Vehicle registration (optional)<VehicleInput vehicles={d.vehicles} value={vehicle} onChange={setVehicle}/></label>
+  <VehicleInput vehicles={d.vehicles} value={vehicle} onChange={setVehicle}/>
  </section><section className="card form-stack delivery-summary">
   <details><summary>Add notes</summary><textarea aria-label="Delivery notes" value={notes} onChange={e=>setNotes(e.target.value)}/></details>
   <button className="primary full" disabled={saving||Boolean(existing?.invoice_id)}><Check size={20}/>{saving?'Saving…':'Save delivery'}</button>
