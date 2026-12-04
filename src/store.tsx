@@ -89,27 +89,43 @@ export function useStore(){
   if(profile&&!isDemo)await offline.cache.delete(profile.id)
   try{if(hasBackend&&readToken()&&navigator.onLine)await api('/logout',{})}finally{clearSession();setProfile(null);update(blankData);setQueued([])}
  }
- async function save(payload:DeliveryInput){
+ function saveDemo(payloads:DeliveryInput[]){
   if(!profile)throw Error('Sign in first.')
-  if(isDemo){
-   mutate(copy=>{
+  mutate(copy=>{
+   for(const payload of payloads){
     const existing=copy.deliveries.find(d=>d.id===payload.id||d.client_submission_id===payload.client_submission_id)
     if(existing?.invoice_id||existing?.deleted_at)throw Error('Delivery unavailable.')
     const next={...payload,status:payload.status??existing?.status,id:existing?.id??crypto.randomUUID(),created_at:existing?.created_at??new Date().toISOString(),entered_by_name:existing?existing.entered_by_name:profile.full_name,last_edited_by_name:existing?profile.full_name:null,last_edited_at:existing?new Date().toISOString():null,amount:cash(payload.liters*payload.rate_per_liter),invoice_id:null}
     if(existing)Object.assign(existing,next)
     else copy.deliveries.unshift(next)
     copy.audit_log.unshift({id:crypto.randomUUID(),action:existing?'UPDATE':'INSERT',table_name:'deliveries',timestamp:new Date().toISOString(),old_value:null,new_value:next})
-   })
-   return 'Delivery saved.'
+   }
+  })
+ }
+ async function saveNewDeliveries(payloads:DeliveryInput[]){
+  if(!profile)throw Error('Sign in first.')
+  if(!payloads.length)throw Error('Choose at least one water type.')
+  const message=payloads.length===1?'Delivery saved.':payloads.length+' deliveries saved.'
+  if(isDemo){saveDemo(payloads);return message}
+  const entries=payloads.map(payload=>({key:payload.client_submission_id,user:profile.id,payload}))
+  await offline.transaction('rw',offline.queue,()=>offline.queue.bulkPut(entries))
+  const keys=new Set(payloads.map(payload=>payload.client_submission_id))
+  setQueued(current=>[...current.filter(d=>!keys.has(d.client_submission_id)),...payloads])
+  if(online){
+   try{
+    await synchronize()
+    const remaining=await offline.queue.bulkGet([...keys])
+    return remaining.some(Boolean)?'Deliveries queued for synchronization.':message
+   }catch(e){return 'Unsynced deliveries remain queued: '+(e as Error).message}
   }
-  if(payload.id){
-   if(!online)throw Error('Editing requires a connection.')
-   await rpc('save_delivery',{payload});await refresh();return 'Delivery updated.'
-  }
-  await offline.queue.put({key:payload.client_submission_id,user:profile.id,payload})
-  setQueued(current=>[...current.filter(d=>d.client_submission_id!==payload.client_submission_id),payload])
-  if(online){try{await synchronize();return await offline.queue.get(payload.client_submission_id)?'Delivery queued for synchronization.':'Delivery saved.'}catch(e){return 'Queued. Sync failed: '+(e as Error).message}}
   return 'Saved to the offline queue.'
+ }
+ async function save(payload:DeliveryInput){
+  if(!payload.id)return saveNewDeliveries([payload])
+  if(!profile)throw Error('Sign in first.')
+  if(isDemo){saveDemo([payload]);return 'Delivery updated.'}
+  if(!online)throw Error('Editing requires a connection.')
+  await rpc('save_delivery',{payload});await refresh();return 'Delivery updated.'
  }
  async function setOrderStatus(id:string,status:DeliveryStatus){
   if(isDemo){
@@ -128,6 +144,6 @@ export function useStore(){
    await refresh()
   }
  }
- return {setOrderStatus,data,profile,busy,notice,setNotice,online,queued,login,logout,save,refresh,synchronize,mutate,reset:()=>mutate(copy=>Object.assign(copy,seed()))}
+ return {setOrderStatus,data,profile,busy,notice,setNotice,online,queued,login,logout,save,saveNewDeliveries,refresh,synchronize,mutate,reset:()=>mutate(copy=>Object.assign(copy,seed()))}
 }
 export type Store=ReturnType<typeof useStore>
